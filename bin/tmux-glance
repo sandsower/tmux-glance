@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+tmux-glance: annotate the current tmux window name with a glanceable state marker
+
+Usage:
+  tmux-glance <state>
+  tmux-glance clear
+  tmux-glance --help
+
+States:
+  working   🛠
+  waiting   ⏳
+  blocked   ⛔
+  verify    🧪
+  review    👀
+  done      ✅
+  idle      💤
+
+Examples:
+  tmux-glance working
+  tmux-glance blocked
+  tmux-glance clear
+USAGE
+}
+
+state="${1:-}"
+
+case "$state" in
+  -h|--help|help)
+    usage
+    exit 0
+    ;;
+  working) marker="🛠" ;;
+  waiting) marker="⏳" ;;
+  blocked) marker="⛔" ;;
+  verify) marker="🧪" ;;
+  review) marker="👀" ;;
+  done) marker="✅" ;;
+  idle) marker="💤" ;;
+  clear) marker="" ;;
+  "")
+    usage >&2
+    exit 2
+    ;;
+  *)
+    printf 'tmux-glance: unknown state: %s\n\n' "$state" >&2
+    usage >&2
+    exit 2
+    ;;
+esac
+
+if [[ -z "${TMUX:-}" ]]; then
+  printf 'tmux-glance: not inside tmux\n' >&2
+  exit 1
+fi
+
+if ! command -v tmux >/dev/null 2>&1; then
+  printf 'tmux-glance: tmux command not found\n' >&2
+  exit 127
+fi
+
+strip_marker() {
+  local name="$1"
+  local known
+  for known in "🛠" "⏳" "⛔" "🧪" "👀" "✅" "💤"; do
+    if [[ "$name" == "$known "* ]]; then
+      name="${name#"$known "}"
+      break
+    fi
+  done
+  printf '%s' "$name"
+}
+
+current_name="$(tmux display-message -p '#W')"
+base_name="$(strip_marker "$current_name")"
+
+if [[ "$state" == "clear" ]]; then
+  new_name="$base_name"
+else
+  new_name="$marker $base_name"
+fi
+
+tmux rename-window "$new_name"
+tmux set-window-option automatic-rename off >/dev/null
